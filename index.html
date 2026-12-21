@@ -1921,6 +1921,7 @@
 <body>
 
   <!-- Floating Calm Background Music Toggle -->
+  <audio id="bg-music" loop playsinline preload="auto"></audio>
   <button id="music-toggle-btn" type="button" aria-label="Toggle calm wedding background music" aria-pressed="false">
     <span class="music-bars" aria-hidden="true">
       <span></span>
@@ -2816,6 +2817,9 @@
         }
         if (opened) {
           setTimeout(spawnEnvelopeSparkles, 380);
+          if (!userMutedMusic && typeof startCalmMusic === 'function') {
+            startCalmMusic();
+          }
         }
       };
 
@@ -3504,218 +3508,225 @@
         });
       }
 
-      // 9. CALM ROMANTIC WEDDING BACKGROUND MUSIC (WEB AUDIO API)
-      // Tip: If you ever want a custom MP3 instead, replace start/stop below with an <audio src="assets/song.mp3" loop> element.
+      // 9. CALM ROMANTIC WEDDING BACKGROUND MUSIC (REAL HTML5 <audio> LOOP)
+      // Synthesizes a seamless 24-second stereo romantic grand-piano + warm-strings WAV Blob at runtime
+      // so it works 100% reliably on iPhone, Android, Desktop, and GitHub Pages with clear audible volume!
+      const bgAudio = document.getElementById('bg-music');
       const musicBtn = document.getElementById('music-toggle-btn');
       const musicLabel = document.getElementById('music-toggle-label');
-      let audioCtx = null;
-      let masterGain = null;
-      let musicReverb = null;
-      let musicScheduler = null;
-      let isMusicPlaying = false;
+      let musicBlobReady = false;
       let userMutedMusic = false;
-      let musicStep = 0;
 
-      const NOTE_FREQ = {
-        F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61,
-        G3: 196.00, A3: 220.00, Bb3: 233.08, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23,
-        G4: 392.00, A4: 440.00, Bb4: 466.16, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99
-      };
+      const buildRomanticWeddingWavUrl = () => {
+        const sr = 22050;
+        const barSec = 3.0;
+        const bars = [
+          { bass: 'F2',  pad: ['F3', 'A3', 'C4', 'E4'],  arp: ['F3', 'C4', 'A4', 'C4', 'F4', 'A4'],  mel: [[0, 'C5', 1.7], [3, 'A4', 1.6]] },
+          { bass: 'D2',  pad: ['D3', 'A3', 'D4', 'F4'],  arp: ['D3', 'A3', 'F4', 'A3', 'E4', 'F4'],  mel: [[0, 'D5', 1.8], [4, 'C5', 1.3]] },
+          { bass: 'Bb2', pad: ['Bb2', 'F3', 'A3', 'D4'], arp: ['Bb2', 'F3', 'D4', 'F3', 'C4', 'D4'], mel: [[0, 'A4', 1.7], [3, 'G4', 1.6]] },
+          { bass: 'C3',  pad: ['C3', 'G3', 'Bb3', 'E4'], arp: ['C3', 'G3', 'E4', 'G3', 'D4', 'C4'],  mel: [[0, 'G4', 1.6], [3, 'A4', 1.7]] },
+          { bass: 'A2',  pad: ['A2', 'E3', 'A3', 'C4'],  arp: ['A2', 'E3', 'C4', 'E3', 'G4', 'C4'],  mel: [[0, 'C5', 1.6], [3, 'E5', 1.8]] },
+          { bass: 'D3',  pad: ['D3', 'A3', 'C4', 'F4'],  arp: ['D3', 'A3', 'F4', 'A3', 'D4', 'A4'],  mel: [[0, 'D5', 1.7], [3, 'C5', 1.6]] },
+          { bass: 'G2',  pad: ['G2', 'D3', 'Bb3', 'F4'], arp: ['G2', 'D3', 'Bb3', 'D3', 'F4', 'D4'], mel: [[0, 'Bb4', 1.7], [3, 'A4', 1.6]] },
+          { bass: 'C3',  pad: ['C3', 'G3', 'C4', 'E4'],  arp: ['C3', 'G3', 'C4', 'E4', 'G4', 'E4'],  mel: [[0, 'G4', 1.5], [4, 'F4', 1.6]] }
+        ];
+        const freqMap = {
+          D2: 73.42, F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61,
+          G3: 196.00, A3: 220.00, Bb3: 233.08, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23,
+          G4: 392.00, A4: 440.00, Bb4: 466.16, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46
+        };
 
-      // Romantic 8-bar wedding progression in F Major (gentle 6/8 lullaby / waltz feel)
-      const WEDDING_BARS = [
-        { pad: ['F3', 'A3', 'C4', 'E4'],  arp: ['F3', 'C4', 'A4', 'C4', 'F4', 'A4'],  mel: { 0: 'C5', 3: 'A4' } },
-        { pad: ['D3', 'A3', 'D4', 'F4'],  arp: ['D3', 'A3', 'F4', 'A3', 'E4', 'F4'],  mel: { 0: 'D5', 4: 'C5' } },
-        { pad: ['Bb2', 'F3', 'A3', 'D4'], arp: ['Bb2', 'F3', 'D4', 'F3', 'C4', 'D4'], mel: { 0: 'A4', 3: 'G4' } },
-        { pad: ['C3', 'G3', 'Bb3', 'E4'], arp: ['C3', 'G3', 'E4', 'G3', 'D4', 'C4'],  mel: { 0: 'G4', 3: 'A4' } },
-        { pad: ['A2', 'E3', 'A3', 'C4'],  arp: ['A2', 'E3', 'C4', 'E3', 'G4', 'C4'],  mel: { 0: 'C5', 3: 'E5' } },
-        { pad: ['D3', 'A3', 'C4', 'F4'],  arp: ['D3', 'A3', 'F4', 'A3', 'D4', 'A4'],  mel: { 0: 'D5', 3: 'C5' } },
-        { pad: ['G2', 'D3', 'Bb3', 'F4'], arp: ['G2', 'D3', 'Bb3', 'D3', 'F4', 'D4'], mel: { 0: 'Bb4', 3: 'A4' } },
-        { pad: ['C3', 'G3', 'C4', 'E4'],  arp: ['C3', 'G3', 'C4', 'E4', 'G4', 'E4'],  mel: { 0: 'G4', 4: 'F4' } }
-      ];
+        const totalSec = bars.length * barSec;
+        const totalSamples = Math.floor(totalSec * sr);
+        const left = new Float32Array(totalSamples);
+        const right = new Float32Array(totalSamples);
+        const twoPi = Math.PI * 2;
 
-      const createHallReverb = (ctx) => {
-        const rate = ctx.sampleRate;
-        const len = Math.floor(rate * 2.4);
-        const impulse = ctx.createBuffer(2, len, rate);
-        for (let ch = 0; ch < 2; ch++) {
-          const data = impulse.getChannelData(ch);
-          for (let i = 0; i < len; i++) {
-            const decay = Math.pow(1 - i / len, 2.7);
-            data[i] = (Math.random() * 2 - 1) * decay * 0.45;
-          }
-        }
-        const conv = ctx.createConvolver();
-        conv.buffer = impulse;
-        return conv;
-      };
-
-      const ensureAudioEngine = () => {
-        if (audioCtx) return true;
-        const AudioCtor = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtor) return false;
-        audioCtx = new AudioCtor();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-
-        const dryGain = audioCtx.createGain();
-        dryGain.gain.value = 0.72;
-        const wetGain = audioCtx.createGain();
-        wetGain.gain.value = 0.36;
-
-        musicReverb = createHallReverb(audioCtx);
-        dryGain.connect(masterGain);
-        musicReverb.connect(wetGain);
-        wetGain.connect(masterGain);
-        masterGain.connect(audioCtx.destination);
-
-        masterGain._dry = dryGain;
-        masterGain._wet = musicReverb;
-        return true;
-      };
-
-      const playSoftPianoNote = (freq, time, duration, volume) => {
-        if (!audioCtx || !masterGain || !freq) return;
-        const osc1 = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        const filter = audioCtx.createBiquadFilter();
-        const env = audioCtx.createGain();
-
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(freq, time);
-        osc2.type = 'triangle';
-        osc2.frequency.setValueAtTime(freq * 2, time);
-
-        const osc2Gain = audioCtx.createGain();
-        osc2Gain.gain.value = 0.14;
-
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1650, time);
-        filter.frequency.exponentialRampToValueAtTime(520, time + duration);
-
-        env.gain.setValueAtTime(0.0001, time);
-        env.gain.linearRampToValueAtTime(volume, time + 0.032);
-        env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-
-        osc1.connect(filter);
-        osc2.connect(osc2Gain);
-        osc2Gain.connect(filter);
-        filter.connect(env);
-        env.connect(masterGain._dry);
-        env.connect(masterGain._wet);
-
-        osc1.start(time);
-        osc2.start(time);
-        osc1.stop(time + duration + 0.05);
-        osc2.stop(time + duration + 0.05);
-      };
-
-      const playWarmPadChord = (notes, time, duration) => {
-        if (!audioCtx || !masterGain) return;
-        notes.forEach((n) => {
-          const freq = NOTE_FREQ[n];
+        // Warm multi-harmonic felt piano note with natural overtone decay
+        const addPianoNote = (freq, startSec, durSec, amp, pan) => {
           if (!freq) return;
-          const osc = audioCtx.createOscillator();
-          const filter = audioCtx.createBiquadFilter();
-          const env = audioCtx.createGain();
+          const startIdx = Math.floor(startSec * sr);
+          const count = Math.floor(durSec * sr);
+          const panL = Math.cos((pan + 1) * Math.PI * 0.25);
+          const panR = Math.sin((pan + 1) * Math.PI * 0.25);
+          for (let i = 0; i < count; i++) {
+            const t = i / sr;
+            const attack = t < 0.016 ? (t / 0.016) : 1.0;
+            const env1 = attack * Math.exp(-t * 1.45);
+            const env2 = attack * Math.exp(-t * 2.8);
+            const env3 = attack * Math.exp(-t * 4.5);
+            const w = twoPi * freq * t;
+            const sample = (
+              Math.sin(w) * env1 +
+              0.36 * Math.sin(w * 2) * env2 +
+              0.12 * Math.sin(w * 3) * env3 +
+              0.04 * Math.sin(w * 4) * env3
+            ) * amp;
+            const idx = (startIdx + i) % totalSamples;
+            left[idx] += sample * panL;
+            right[idx] += sample * panR;
+          }
+        };
 
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, time);
-          osc.detune.setValueAtTime((Math.random() - 0.5) * 6, time);
+        // Lush warm romantic string pad swelling across each bar
+        const addPadNote = (freq, startSec, durSec, amp, pan) => {
+          if (!freq) return;
+          const startIdx = Math.floor(startSec * sr);
+          const count = Math.floor(durSec * sr);
+          const panL = Math.cos((pan + 1) * Math.PI * 0.25);
+          const panR = Math.sin((pan + 1) * Math.PI * 0.25);
+          for (let i = 0; i < count; i++) {
+            const t = i / sr;
+            const u = t / durSec;
+            const env = Math.sin(Math.PI * u);
+            const smoothEnv = env * env;
+            const s1 = Math.sin(twoPi * freq * t);
+            const s2 = Math.sin(twoPi * (freq * 1.003) * t + 0.7);
+            const s3 = 0.2 * Math.sin(twoPi * (freq * 2) * t);
+            const sample = (s1 + s2 + s3) * 0.45 * smoothEnv * amp;
+            const idx = (startIdx + i) % totalSamples;
+            left[idx] += sample * panL;
+            right[idx] += sample * panR;
+          }
+        };
 
-          filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(560, time);
-
-          env.gain.setValueAtTime(0.0001, time);
-          env.gain.linearRampToValueAtTime(0.022, time + 1.1);
-          env.gain.setValueAtTime(0.022, time + duration - 1.1);
-          env.gain.linearRampToValueAtTime(0.0001, time + duration);
-
-          osc.connect(filter);
-          filter.connect(env);
-          env.connect(masterGain._wet);
-          env.connect(masterGain._dry);
-
-          osc.start(time);
-          osc.stop(time + duration + 0.08);
+        bars.forEach((bar, bIdx) => {
+          const barStart = bIdx * barSec;
+          // Deep warm bass root
+          addPianoNote(freqMap[bar.bass], barStart, 3.2, 0.24, -0.15);
+          // Warm sustained string chord
+          bar.pad.forEach((n, ni) => {
+            addPadNote(freqMap[n], barStart, barSec + 0.5, 0.085, (ni - 1.5) * 0.25);
+          });
+          // Flowing 6/8 piano arpeggio
+          bar.arp.forEach((n, step) => {
+            const beatT = barStart + step * (barSec / 6);
+            const vol = step === 0 ? 0.22 : 0.145;
+            addPianoNote(freqMap[n], beatT, 2.2, vol, -0.25 + step * 0.1);
+          });
+          // Lyrical top wedding melody
+          bar.mel.forEach(([step, note, dur]) => {
+            addPianoNote(freqMap[note], barStart + step * (barSec / 6) + 0.02, dur + 0.9, 0.25, 0.12);
+          });
         });
+
+        // Lush seamless stereo hall reverb (multi-tap reflections wrapped cleanly around loop)
+        const tapsL = [[0.09, 0.24], [0.19, 0.17], [0.33, 0.12], [0.51, 0.08]];
+        const tapsR = [[0.11, 0.24], [0.23, 0.17], [0.37, 0.12], [0.57, 0.08]];
+        const wetL = new Float32Array(totalSamples);
+        const wetR = new Float32Array(totalSamples);
+        for (let i = 0; i < totalSamples; i++) {
+          let sL = left[i];
+          let sR = right[i];
+          for (let k = 0; k < tapsL.length; k++) {
+            const dL = Math.floor(tapsL[k][0] * sr);
+            const dR = Math.floor(tapsR[k][0] * sr);
+            sL += right[(i - dL + totalSamples) % totalSamples] * tapsL[k][1];
+            sR += left[(i - dR + totalSamples) % totalSamples] * tapsR[k][1];
+          }
+          wetL[i] = sL;
+          wetR[i] = sR;
+        }
+
+        // Normalize cleanly to comfortable audible peak (0.78)
+        let peak = 0.001;
+        for (let i = 0; i < totalSamples; i++) {
+          const aL = Math.abs(wetL[i]);
+          const aR = Math.abs(wetR[i]);
+          if (aL > peak) peak = aL;
+          if (aR > peak) peak = aR;
+        }
+        const gain = 0.78 / peak;
+
+        // Pack standard 16-bit stereo PCM WAV
+        const dataBytes = totalSamples * 4;
+        const buf = new ArrayBuffer(44 + dataBytes);
+        const view = new DataView(buf);
+        const writeStr = (off, str) => {
+          for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+        };
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + dataBytes, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);   // PCM
+        view.setUint16(22, 2, true);   // Stereo
+        view.setUint32(24, sr, true);
+        view.setUint32(28, sr * 4, true);
+        view.setUint16(32, 4, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, dataBytes, true);
+
+        let offset = 44;
+        for (let i = 0; i < totalSamples; i++) {
+          const vL = Math.max(-1, Math.min(1, wetL[i] * gain));
+          const vR = Math.max(-1, Math.min(1, wetR[i] * gain));
+          view.setInt16(offset, vL < 0 ? vL * 0x8000 : vL * 0x7fff, true);
+          view.setInt16(offset + 2, vR < 0 ? vR * 0x8000 : vR * 0x7fff, true);
+          offset += 4;
+        }
+
+        const blob = new Blob([buf], { type: 'audio/wav' });
+        return URL.createObjectURL(blob);
       };
 
-      const stepMusic = () => {
-        if (!isMusicPlaying || !audioCtx || audioCtx.state !== 'running') return;
-        const barIdx = Math.floor(musicStep / 6) % WEDDING_BARS.length;
-        const beatInBar = musicStep % 6;
-        const bar = WEDDING_BARS[barIdx];
-        const now = audioCtx.currentTime + 0.04;
-
-        // Warm sustained string pad on beat 0 of each bar
-        if (beatInBar === 0) {
-          playWarmPadChord(bar.pad, now, 3.9);
-        }
-
-        // Gentle felt-piano arpeggio note
-        const arpNote = bar.arp[beatInBar];
-        if (arpNote && NOTE_FREQ[arpNote]) {
-          const arpVol = beatInBar === 0 ? 0.085 : 0.052;
-          playSoftPianoNote(NOTE_FREQ[arpNote], now, 2.35, arpVol);
-        }
-
-        // Delicate lyrical upper melody note
-        const melNote = bar.mel[beatInBar];
-        if (melNote && NOTE_FREQ[melNote]) {
-          playSoftPianoNote(NOTE_FREQ[melNote], now + 0.015, 2.9, 0.072);
-        }
-
-        musicStep = (musicStep + 1) % (WEDDING_BARS.length * 6);
+      const ensureMusicLoaded = () => {
+        if (musicBlobReady || !bgAudio) return;
+        try {
+          bgAudio.src = buildRomanticWeddingWavUrl();
+          bgAudio.volume = 0.78;
+          bgAudio.load();
+          musicBlobReady = true;
+        } catch (_) {}
       };
 
       const updateMusicUi = () => {
-        if (!musicBtn) return;
-        musicBtn.classList.toggle('is-playing', isMusicPlaying);
-        musicBtn.setAttribute('aria-pressed', String(isMusicPlaying));
+        if (!musicBtn || !bgAudio) return;
+        const playing = !bgAudio.paused && !bgAudio.ended;
+        musicBtn.classList.toggle('is-playing', playing);
+        musicBtn.setAttribute('aria-pressed', String(playing));
         if (musicLabel) {
-          musicLabel.textContent = isMusicPlaying ? 'Playing' : 'Music';
+          musicLabel.textContent = playing ? 'Playing' : 'Music';
         }
       };
 
       const startCalmMusic = () => {
-        if (isMusicPlaying) return;
-        if (!ensureAudioEngine()) return;
-        const begin = () => {
-          isMusicPlaying = true;
+        if (!bgAudio) return;
+        ensureMusicLoaded();
+        if (!bgAudio.paused) {
           updateMusicUi();
-          const now = audioCtx.currentTime;
-          masterGain.gain.cancelScheduledValues(now);
-          masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
-          masterGain.gain.linearRampToValueAtTime(0.68, now + 1.4);
-
-          stepMusic();
-          clearInterval(musicScheduler);
-          musicScheduler = setInterval(stepMusic, 620);
-        };
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume().then(begin).catch(() => {});
+          return;
+        }
+        bgAudio.volume = 0.78;
+        const p = bgAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => updateMusicUi()).catch(() => updateMusicUi());
         } else {
-          begin();
+          updateMusicUi();
         }
       };
 
       const stopCalmMusic = () => {
-        isMusicPlaying = false;
+        if (!bgAudio) return;
+        bgAudio.pause();
         updateMusicUi();
-        clearInterval(musicScheduler);
-        if (audioCtx && masterGain) {
-          const now = audioCtx.currentTime;
-          masterGain.gain.cancelScheduledValues(now);
-          masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
-          masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.65);
-        }
       };
+
+      if (bgAudio) {
+        bgAudio.addEventListener('play', updateMusicUi);
+        bgAudio.addEventListener('pause', updateMusicUi);
+        bgAudio.addEventListener('ended', updateMusicUi);
+      }
+
+      // Pre-build the WAV buffer right away so first click starts playback synchronously with ZERO latency!
+      ensureMusicLoaded();
 
       if (musicBtn) {
         musicBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (isMusicPlaying) {
+          if (bgAudio && !bgAudio.paused) {
             userMutedMusic = true;
             stopCalmMusic();
           } else {
@@ -3725,23 +3736,21 @@
         });
       }
 
-      // Gently start background music on the guest's first click/tap (e.g. opening the envelope)
+      // Start music smoothly on the guest's first click/tap (especially opening the wax seal!)
       const autoStartOnFirstGesture = (e) => {
         if (e.target && e.target.closest && e.target.closest('#music-toggle-btn')) return;
-        if (!userMutedMusic && !isMusicPlaying) {
+        if (!userMutedMusic && bgAudio && bgAudio.paused) {
           startCalmMusic();
         }
-        window.removeEventListener('pointerdown', autoStartOnFirstGesture);
-        window.removeEventListener('keydown', autoStartOnFirstGesture);
       };
-      window.addEventListener('pointerdown', autoStartOnFirstGesture, { passive: true });
-      window.addEventListener('keydown', autoStartOnFirstGesture, { passive: true });
+      document.addEventListener('click', autoStartOnFirstGesture, true);
+      document.addEventListener('touchend', autoStartOnFirstGesture, { capture: true, passive: true });
 
       // Pause politely when tab is hidden & resume when back
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && isMusicPlaying) {
-          stopCalmMusic();
-        } else if (!document.hidden && !userMutedMusic && audioCtx) {
+        if (document.hidden && bgAudio && !bgAudio.paused) {
+          bgAudio.pause();
+        } else if (!document.hidden && !userMutedMusic && musicBlobReady && bgAudio && bgAudio.paused && bgAudio.currentTime > 0) {
           startCalmMusic();
         }
       });
