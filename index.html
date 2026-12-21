@@ -645,37 +645,39 @@
       100% { transform: translateX(12px); opacity: 0.88; }
     }
 
-    /* Sailboats start far apart at 2% edges */
+    /* Sailboats start FAR apart near outer edges and pull all the way into a warm hug */
     .sail-actor {
       position: absolute;
       bottom: 13%;
       z-index: 15;
       will-change: left, right;
-      transition: left 4.5s cubic-bezier(0.25, 0.1, 0.25, 1), right 4.5s cubic-bezier(0.25, 0.1, 0.25, 1);
+      transition: left 4.6s cubic-bezier(0.25, 0.1, 0.25, 1), right 4.6s cubic-bezier(0.25, 0.1, 0.25, 1);
     }
 
     #boat-left {
-      left: 2%;
+      left: -4%;
+      z-index: 15;
     }
 
     #boat-right {
-      right: 2%;
+      right: -4%;
+      z-index: 16;
     }
 
     #slide-nile.boats-meet #boat-left {
-      left: calc(50% - 156px);
+      left: calc(50% - 118px);
     }
 
     #slide-nile.boats-meet #boat-right {
-      right: calc(50% - 156px);
+      right: calc(50% - 118px);
     }
 
     @media (min-width: 640px) {
       #slide-nile.boats-meet #boat-left {
-        left: calc(50% - 224px);
+        left: calc(50% - 178px);
       }
       #slide-nile.boats-meet #boat-right {
-        right: calc(50% - 224px);
+        right: calc(50% - 178px);
       }
     }
 
@@ -796,8 +798,40 @@
       animation: pullLeanRight 0.72s ease-in-out infinite;
     }
 
-    #slide-nile.boats-united .boat-rider .boat-rider-inner {
-      animation: boatCelebrate 1.6s ease-in-out infinite;
+    /* Warm cheek-to-cheek hug across the two touching boats when united */
+    #slide-nile.boats-united .boat-rider-aya .boat-rider-inner {
+      animation: boatHugAya 2.6s ease-in-out infinite;
+    }
+
+    #slide-nile.boats-united .boat-rider-ahmed .boat-rider-inner {
+      animation: boatHugAhmed 2.6s ease-in-out infinite;
+    }
+
+    #slide-nile.boats-united .boat-rider {
+      filter:
+        drop-shadow(0 6px 12px rgba(34, 14, 16, 0.34))
+        drop-shadow(0 0 16px rgba(255, 224, 145, 0.55));
+    }
+
+    @keyframes boatHugAya {
+      0%, 100% { transform: translateX(7px) translateY(0) rotate(7deg) scale(1.02); }
+      50% { transform: translateX(10px) translateY(-4px) rotate(9deg) scale(1.035); }
+    }
+
+    @keyframes boatHugAhmed {
+      0%, 100% { transform: translateX(-7px) translateY(0) rotate(-7deg) scale(1.02); }
+      50% { transform: translateX(-10px) translateY(-4px) rotate(-9deg) scale(1.035); }
+    }
+
+    @media (max-width: 639px) {
+      @keyframes boatHugAya {
+        0%, 100% { transform: translateX(9px) translateY(0) rotate(8deg) scale(1.02); }
+        50% { transform: translateX(11px) translateY(-3px) rotate(10deg) scale(1.03); }
+      }
+      @keyframes boatHugAhmed {
+        0%, 100% { transform: translateX(-9px) translateY(0) rotate(-8deg) scale(1.02); }
+        50% { transform: translateX(-11px) translateY(-3px) rotate(-10deg) scale(1.03); }
+      }
     }
 
     @keyframes pullLeanLeft {
@@ -930,16 +964,16 @@
       color: #FFFFFF;
     }
 
-    /* Glowing golden heart revealed when boats meet */
+    /* Glowing golden heart revealed right above their hug when boats meet */
     .meeting-heart {
       position: absolute;
       left: 50%;
-      bottom: 33%;
+      bottom: 43%;
       transform: translate(-50%, 14px) scale(0.35);
       opacity: 0;
       z-index: 25;
       pointer-events: none;
-      transition: opacity 0.9s ease 4s, transform 1s cubic-bezier(0.22, 1, 0.36, 1) 4s;
+      transition: opacity 0.9s ease 4.2s, transform 1s cubic-bezier(0.22, 1, 0.36, 1) 4.2s;
     }
 
     #slide-nile.boats-meet .meeting-heart {
@@ -2901,6 +2935,29 @@
         ropeAnimRaf = requestAnimationFrame(tick);
       };
 
+      const spawnNileHugHearts = () => {
+        if (!nileSlide) return;
+        const colors = ['#FFF0B3', '#EED59B', '#F2C464', '#D84A5E'];
+        for (let i = 0; i < 6; i++) {
+          setTimeout(() => {
+            if (!nileSlide.classList.contains('boats-united')) return;
+            const heart = document.createElement('span');
+            heart.className = 'hug-heart';
+            heart.style.position = 'absolute';
+            const size = 12 + Math.random() * 10;
+            heart.style.left = `calc(50% + ${((Math.random() - 0.5) * 56).toFixed(0)}px)`;
+            heart.style.bottom = '36%';
+            heart.style.setProperty('--hx1', `${((Math.random() - 0.5) * 34).toFixed(0)}px`);
+            heart.style.setProperty('--hx2', `${((Math.random() - 0.5) * 70).toFixed(0)}px`);
+            heart.style.setProperty('--hr', `${((Math.random() - 0.5) * 24).toFixed(0)}deg`);
+            const fill = colors[i % colors.length];
+            heart.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+            nileSlide.appendChild(heart);
+            setTimeout(() => heart.remove(), 2450);
+          }, i * 180);
+        }
+      };
+
       const scheduleBoatsCelebration = () => {
         clearTimeout(boatsMeetCelebrationTimer);
         if (nileSlide) {
@@ -2912,10 +2969,11 @@
           if (nileSlide) {
             nileSlide.classList.remove('is-pulling');
             nileSlide.classList.add('boats-united');
+            spawnNileHugHearts();
           }
           if (ropeSvg) ropeSvg.classList.add('is-hidden');
           cancelAnimationFrame(ropeAnimRaf);
-        }, 4350);
+        }, 4450);
       };
 
       const triggerBoatsMeet = () => {
